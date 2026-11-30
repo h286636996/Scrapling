@@ -8,8 +8,12 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Install dependencies
+      # 先卸载 apt 旧gh，安装官方最新 gh
+      - name: Install latest gh, jq, curl
         run: |
+          sudo apt remove -y gh || true
+          curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
+          echo "deb [ arch=amd64 signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg ] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list
           sudo apt update
           sudo apt install -y gh jq curl
 
@@ -20,9 +24,6 @@ jobs:
           TARGET: ${{ github.repository }}
         run: |
           set -e
-          gh() {
-            command gh --token "$GH_TOKEN" "$@"
-          }
           gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
             TAG=$(echo "$r" | jq -r '.tagName')
             TITLE=$(echo "$r" | jq -r '.name')
