@@ -39,14 +39,13 @@ jobs:
             fi
             echo "🔄 $TAG not found, creating release..."
 
-            # 获取release详情
             DETAIL=$(GH_TOKEN="$GH_TOKEN" gh release view -R "$UPSTREAM" "$TAG" --json body,assets)
             BODY=$(echo "$DETAIL" | jq -r '.body')
             ASSETS=$(echo "$DETAIL" | jq -c '.assets[]')
 
             GH_TOKEN="$GH_TOKEN" gh release create "$TAG" -R "$TARGET" \
               --title "$NAME" \
-              --body "$BODY" \
+              --notes "$BODY" \
               $([ "$PRE" = "true" ] && echo "--prerelease") \
               $([ "$DRAFT" = "true" ] && echo "--draft")
               
