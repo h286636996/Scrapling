@@ -33,35 +33,22 @@ jobs:
             PRE=$(echo "$r" | jq -r '.isPrerelease')
             echo "-------- Processing tag: $TAG --------"
 
-            if GH_TOKEN="$GH_TOKEN" gh release view -R "$TARGET" "$TAG" >/dev/null 2>&1; then
+            if gh release view -R "$TARGET" "$TAG" >/dev/null 2>&1; then
               echo "✅ $TAG already exists, skip"
               continue
             fi
             echo "🔄 $TAG not found, creating release..."
 
-            DETAIL=$(GH_TOKEN="$GH_TOKEN" gh release view -R "$UPSTREAM" "$TAG" --json body,assets)
-            BODY=$(echo "$DETAIL" | jq -r '..body')
-            # 过滤掉 name 为空的资产
-            ASSETS=$(echo "$DETAIL" | jq -c '.assets[] | select(.name != null and .name != "")')
+            DETAIL=$(gh release view -R "$UPSTREAM" "$TAG" --json body,assets)
+            echo "$DETAIL" | jq -r '.body' > note.tmp
 
-            GH_TOKEN="$GH_TOKEN" gh release create "$TAG" -R "$TARGET" \
+            gh release create "$TAG" -R "$TARGET" \
               --title "$REL_NAME" \
-              --notes "$BODY" \
+              --notes-file note.tmp \
               $([ "$PRE" = "true" ] && echo "--prerelease") \
               $([ "$DRAFT" = "true" ] && echo "--draft")
-              
-            echo "📝 Release $TAG created, uploading assets..."
-            echo "$ASSETS" | while read -r asset; do
-              if [ -z "$asset" ]; then
-                continue
-              fi
-              FNAME=$(echo "$asset" | jq -r '.name')
-              URL=$(echo "$asset" | jq -r '.url')
-              echo "  -> Download $FNAME"
-              curl -L --connect-timeout 30 --retry 3 -H "Authorization: token $GH_TOKEN" -o "$FNAME" "$URL"
-              GH_TOKEN="$GH_TOKEN" gh release upload "$TAG" "$FNAME" -R "$TARGET" --clobber
-              rm "$FNAME"
-              echo "  ✔ $FNAME uploaded"
-            done
+
+            rm -f note.tmp
+            echo "✅ $TAG release 创建成功，本次跳过资产上传"
           done
-          echo "🎉 All sync done"
+          echo "🎉 同步完成（仅标题+说明）"
