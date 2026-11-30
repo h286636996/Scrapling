@@ -8,7 +8,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Install latest gh, jq, curl
+      - name: Install gh, jq, curl
         run: |
           sudo apt remove -y gh || true
           curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
@@ -26,10 +26,9 @@ jobs:
           export GH_TOKEN
           echo "=== Fetch upstream release list from $UPSTREAM ==="
           
-          RELEASES=$(GH_TOKEN="$GH_TOKEN" gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease)
-          echo "$RELEASES" | jq -c '.[]' | while read -r r; do
+          gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
             TAG=$(echo "$r" | jq -r '.tagName')
-            NAME=$(echo "$r" | jq -r '.name')
+            REL_NAME=$(echo "$r" | jq -r '.name')
             DRAFT=$(echo "$r" | jq -r '.isDraft')
             PRE=$(echo "$r" | jq -r '.isPrerelease')
             echo "-------- Processing tag: $TAG --------"
@@ -41,24 +40,23 @@ jobs:
             echo "🔄 $TAG not found, creating release..."
 
             DETAIL=$(GH_TOKEN="$GH_TOKEN" gh release view -R "$UPSTREAM" "$TAG" --json body,assets)
-            BODY=$(echo "$DETAIL" | jq -r '.body')
-            # 只保留 name 不为空的资产
-            ASSETS=$(echo "$DETAIL" | jq -c '.assets[] | select(..name != null and ..name != "")')
+            BODY=$(echo "$DETAIL" | jq -r '..body')
+            # 过滤掉 name 为空的资产
+            ASSETS=$(echo "$DETAIL" | jq -c '.assets[] | select(.name != null and .name != "")')
 
             GH_TOKEN="$GH_TOKEN" gh release create "$TAG" -R "$TARGET" \
-              --title "$NAME" \
+              --title "$REL_NAME" \
               --notes "$BODY" \
               $([ "$PRE" = "true" ] && echo "--prerelease") \
               $([ "$DRAFT" = "true" ] && echo "--draft")
               
             echo "📝 Release $TAG created, uploading assets..."
-            # 遍历资产
             echo "$ASSETS" | while read -r asset; do
               if [ -z "$asset" ]; then
                 continue
               fi
-              FNAME=$(echo "$asset" | jq -r '..name')
-              URL=$(echo "$asset" | jq -r '..url')
+              FNAME=$(echo "$asset" | jq -r '.name')
+              URL=$(echo "$asset" | jq -r '.url')
               echo "  -> Download $FNAME"
               curl -L --connect-timeout 30 --retry 3 -H "Authorization: token $GH_TOKEN" -o "$FNAME" "$URL"
               GH_TOKEN="$GH_TOKEN" gh release upload "$TAG" "$FNAME" -R "$TARGET" --clobber
