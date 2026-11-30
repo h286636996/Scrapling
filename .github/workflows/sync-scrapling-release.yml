@@ -20,7 +20,9 @@ jobs:
           TARGET: ${{ github.repository }}
         run: |
           set -e
-          gh auth login --with-token <<< "$GH_TOKEN"
+          gh() {
+            command gh --token "$GH_TOKEN" "$@"
+          }
           gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
             TAG=$(echo "$r" | jq -r '.tagName')
             TITLE=$(echo "$r" | jq -r '.name')
