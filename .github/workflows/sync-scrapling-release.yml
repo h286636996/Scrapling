@@ -23,9 +23,8 @@ jobs:
           TARGET: ${{ github.repository }}
         run: |
           set -e
-          echo "=== Fetch upstream release list from $UPSTREAM ==="
-          
           export GH_TOKEN
+          echo "=== Fetch upstream release list from $UPSTREAM ==="
           
           gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
             TAG=$(echo "$r" | jq -r '.tagName')
@@ -40,8 +39,9 @@ jobs:
             fi
             echo "🔄 $TAG not found, creating release..."
 
+            # 获取release详情
             DETAIL=$(GH_TOKEN="$GH_TOKEN" gh release view -R "$UPSTREAM" "$TAG" --json body,assets)
-            BODY=$(echo "$DETAIL" | jq -r '..body')
+            BODY=$(echo "$DETAIL" | jq -r '.body')
             ASSETS=$(echo "$DETAIL" | jq -c '.assets[]')
 
             GH_TOKEN="$GH_TOKEN" gh release create "$TAG" -R "$TARGET" \
@@ -51,7 +51,6 @@ jobs:
               $([ "$DRAFT" = "true" ] && echo "--draft")
               
             echo "📝 Release $TAG created, uploading assets..."
-
             echo "$ASSETS" | while read -r asset; do
               FNAME=$(echo "$asset" | jq -r '.name')
               URL=$(echo "$asset" | jq -r '.url')
