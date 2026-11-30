@@ -26,7 +26,8 @@ jobs:
           export GH_TOKEN
           echo "=== Fetch upstream release list from $UPSTREAM ==="
           
-          gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease | jq -c '.[]' | while read -r r; do
+          RELEASES=$(GH_TOKEN="$GH_TOKEN" gh release list -R "$UPSTREAM" --json tagName,name,isDraft,isPrerelease)
+          echo "$RELEASES" | jq -c '.[]' | while read -r r; do
             TAG=$(echo "$r" | jq -r '.tagName')
             NAME=$(echo "$r" | jq -r '.name')
             DRAFT=$(echo "$r" | jq -r '.isDraft')
@@ -41,7 +42,8 @@ jobs:
 
             DETAIL=$(GH_TOKEN="$GH_TOKEN" gh release view -R "$UPSTREAM" "$TAG" --json body,assets)
             BODY=$(echo "$DETAIL" | jq -r '.body')
-            ASSETS=$(echo "$DETAIL" | jq -c '.assets[]')
+            # 只保留 name 不为空的资产
+            ASSETS=$(echo "$DETAIL" | jq -c '.assets[] | select(..name != null and ..name != "")')
 
             GH_TOKEN="$GH_TOKEN" gh release create "$TAG" -R "$TARGET" \
               --title "$NAME" \
@@ -50,9 +52,13 @@ jobs:
               $([ "$DRAFT" = "true" ] && echo "--draft")
               
             echo "📝 Release $TAG created, uploading assets..."
+            # 遍历资产
             echo "$ASSETS" | while read -r asset; do
-              FNAME=$(echo "$asset" | jq -r '.name')
-              URL=$(echo "$asset" | jq -r '.url')
+              if [ -z "$asset" ]; then
+                continue
+              fi
+              FNAME=$(echo "$asset" | jq -r '..name')
+              URL=$(echo "$asset" | jq -r '..url')
               echo "  -> Download $FNAME"
               curl -L --connect-timeout 30 --retry 3 -H "Authorization: token $GH_TOKEN" -o "$FNAME" "$URL"
               GH_TOKEN="$GH_TOKEN" gh release upload "$TAG" "$FNAME" -R "$TARGET" --clobber
